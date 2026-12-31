@@ -1,0 +1,6 @@
+# Factory flash backups (must never be committed)
+backups/
+
+# Local Python virtual environment
+.venv/
+__pycache__/
