@@ -4,3 +4,12 @@ backups/
 # Local Python virtual environment
 .venv/
 __pycache__/
+*.pyc
+
+# PlatformIO build artifacts
+.pio/
+firmware/.pio/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
