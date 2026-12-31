@@ -33,11 +33,13 @@ Instead of patching an unmaintainable 2021 binary or forking non-commercial firm
 - **Indoor SHT30 Sensor + Thermal Calibration:** Reads the onboard SHT30 (`I2C 0x44`) with CRC-8 verification and a user-configurable temperature offset (`°C`) to compensate for internal enclosure heat.
 
 ### Display, Controls & Scheduling
-- **Customizable Pages & Rotation:** Toggle **Time**, **Date**, **Outdoor Weather**, and **Indoor Temp/RH** pages individually and set the rotation interval (or `0` for manual-only).
+- **Customizable Daytime & Nighttime Pages:** Toggle **Time**, **Date**, **Outdoor Weather**, **Indoor Temp/RH**, and **Birthday Countdown** independently for daytime vs. nighttime, and set the rotation interval (or `0` for manual-only).
+- **Nighttime Counting-Sheep Time Card:** During scheduled Night Mode hours (or via the **Preview Night Mode (30s)** button), switch to a warm dim amber-red clock (`HH:MM`, no redundant AM/PM) paired with a relaxed side-scrolling pixel sheep hopping over brown wooden fences.
+- **Birthday Countdown Easter Egg:** Enter your birthday month & day in the Web UI to show a flickering 8×8 birthday cake and days remaining (with automatic leap-year & year-rollover math)—and a festive rainbow `HBD!` celebration with confetti on the big day.
 - **Physical Buttons (facing clock):**
   - **Left (`GPIO 26`) / Right (`GPIO 14`):** Step manually between enabled pages.
-  - **Middle (`GPIO 27`):** Quick-toggle `12h/24h` (on Time), `MM/DD` vs `DD/MM` (on Date), or `°F/°C` (on Weather/Indoor) and save to NVS.
-- **Auto-Brightness & Night Schedule:** Smoothed LDR ambient-light dimming (`GPIO 35`) plus a local-time nighttime brightness schedule.
+  - **Middle (`GPIO 27`):** Quick-toggle `12h/24h` (on Time / Sheep Time), `MM/DD` vs `DD/MM` (on Date), or `°F/°C` (on Weather/Indoor) and save to NVS.
+- **Auto-Brightness & Night Schedule:** Smoothed LDR ambient-light dimming (`GPIO 35`) plus a local-time nighttime brightness and page schedule.
 
 ### Hardened LAN-Only Web UI & Local OTA
 - **Self-Contained Dark-Mode Web UI:** Served directly from the ESP32 at **`http://tickedoff.local`** (zero external CDNs).
@@ -58,9 +60,11 @@ The TC001 matrix is **32 columns × 8 rows (256 RGB LEDs)**. Each page is design
 | Page | Example Layout (32×8) | Notes |
 | --- | --- | --- |
 | **Time** | `12:34 AM` + weekday bar on row 7 | Fixed-width blinking colon, blue `AM` / warm amber `PM`, 7-day bar |
+| **Night Sheep Time** | `12:32` (amber) + `[Jumping Sheep]` | Night-only card: warm dim amber-red digits + relaxed fence-jumping sheep |
 | **Date** | `12/31` + weekday bar on row 7 | Configurable `MM/DD` or `DD/MM`, Sunday or Monday week start |
 | **Outdoor Weather** | `[8×8 Icon]` `38°F` | Color-tinted temperature (cool blue ≤ 0 °C, warm orange ≥ 28 °C) |
 | **Indoor Temp / RH** | `72°F 35%` | Onboard SHT30 with thermal offset calibration |
+| **Birthday Countdown** | `[8×8 Cake]` `278D` / `HBD!` | Flickering candle cake + days remaining (rainbow `HBD!` on birthday) |
 
 ### Built-In 8×8 Pixel Weather Icons (WMO Weather Codes)
 
@@ -75,15 +79,15 @@ The TC001 matrix is **32 columns × 8 rows (256 RGB LEDs)**. Each page is design
   ⬛⬛⬛🟨⬛⬛⬛⬛     ⬛⬛⬛🟦🟦⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛
   ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛
 
-  Rain / Drizzle     Snow (71-77,85-86) Thunderstorm (95+)
-  ⬛⬛🌫️🌫️🌫️🌫️⬛⬛     ⬛⬛⬜⬜⬜⬜⬛⬛     ⬛⬛🌫️🌫️🌫️🌫️⬛⬛
-  ⬛🌫️🌫️🌫️🌫️🌫️🌫️⬛     ⬛⬜⬜⬜⬜⬜⬜⬛     ⬛🌫️🌫️🌫️🌫️🌫️🌫️⬛
-  🌫️🌫️🌫️🌫️🌫️🌫️🌫️🌫️     🌫️🌫️🌫️🌫️🌫️🌫️🌫️🌫️     🌫️🌫️🌫️🌫️🌫️🌫️🌫️🌫️
-  ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛🟨🟨⬛⬛⬛
-  ⬛🟦⬛⬛🟦⬛⬛⬛     ⬛🩵⬛⬛🩵⬛⬛⬛     ⬛⬛🟨🟨⬛⬛⬛⬛
-  🟦⬛⬛🟦⬛⬛🟦⬛     ⬛⬛⬛🩵⬛⬛🩵⬛     ⬛⬛⬛🟨🟨⬛⬛⬛
-  ⬛⬛🟦⬛⬛🟦⬛⬛     ⬛🩵⬛⬛🩵⬛⬛⬛     ⬛⬛🟨⬛⬛⬛⬛⬛
-  ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛
+  Rain / Drizzle     Snow (71-77,85-86) Thunderstorm (95+) Birthday Cake
+  ⬛⬛🌫️🌫️🌫️🌫️⬛⬛     ⬛⬛⬜⬜⬜⬜⬛⬛     ⬛⬛🌫️🌫️🌫️🌫️⬛⬛     ⬛⬛⬛🟨⬛⬛⬛⬛
+  ⬛🌫️🌫️🌫️🌫️🌫️🌫️⬛     ⬛⬜⬜⬜⬜⬜⬜⬛     ⬛🌫️🌫️🌫️🌫️🌫️🌫️⬛     ⬛⬛⬛🟧⬛⬛⬛⬛
+  🌫️🌫️🌫️🌫️🌫️🌫️🌫️🌫️     🌫️🌫️🌫️🌫️🌫️🌫️🌫️🌫️     🌫️🌫️🌫️🌫️🌫️🌫️🌫️🌫️     ⬛⬛⬛⬜⬛⬛⬛⬛
+  ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛🟨🟨⬛⬛⬛     ⬛🩷🩵🩷🩵🩷🩷⬛
+  ⬛🟦⬛⬛🟦⬛⬛⬛     ⬛🩵⬛⬛🩵⬛⬛⬛     ⬛⬛🟨🟨⬛⬛⬛⬛     ⬛🩷🩷🩷🩷🩷🩷⬛
+  🟦⬛⬛🟦⬛⬛🟦⬛     ⬛⬛⬛🩵⬛⬛🩵⬛     ⬛⬛⬛🟨🟨⬛⬛⬛     ⬛🟧🟧🟧🟧🟧🟧⬛
+  ⬛⬛🟦⬛⬛🟦⬛⬛     ⬛🩵⬛⬛🩵⬛⬛⬛     ⬛⬛🟨⬛⬛⬛⬛⬛     ⬛🟧🟧🟧🟧🟧🟧⬛
+  ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛     ⬛⬛⬛⬛⬛⬛⬛⬛     ⬜⬜⬜⬜⬜⬜⬜⬜
 ```
 
 ---
@@ -125,7 +129,8 @@ Verified directly on `ESP32-D0WD` (rev `v1.1`, `4 MB` DIO flash, CH340 USB-seria
 ```powershell
 .\.venv\Scripts\pio.exe run -d firmware
 ```
-Compiled binary output: `firmware\.pio\build\tc001\firmware.bin`
+Compiled binary output: `firmware\.pio\build\tc001\firmware.bin`  
+Every build also automatically archives a timestamped copy to `releases/tickedoff_YYYY-MM-DD_HHMMSS.bin` (ignored by Git via `.gitignore`) via [firmware/scripts/archive_firmware.py](firmware/scripts/archive_firmware.py) so you can always roll back to any known-good build.
 
 ### 2. Initial Flash via USB (`COM3`)
 ```powershell

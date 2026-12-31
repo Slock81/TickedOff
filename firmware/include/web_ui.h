@@ -58,6 +58,7 @@ button.danger{background:#991b1b}
       <div class="stat"><div class="k">Last NTP Sync</div><div class="v" id="stSync">--</div></div>
       <div class="stat"><div class="k">Indoor Sensor</div><div class="v" id="stIndoor">--</div></div>
       <div class="stat"><div class="k">Outdoor Weather</div><div class="v" id="stOutdoor">--</div></div>
+      <div class="stat"><div class="k">Birthday</div><div class="v" id="stBday">--</div></div>
       <div class="stat"><div class="k">Network</div><div class="v" id="stNet">--</div></div>
     </div>
   </div>
@@ -119,23 +120,46 @@ button.danger{background:#991b1b}
       </div>
     </div>
     <label class="chk"><input type="checkbox" id="autoBr"> Auto-brightness (LDR light sensor)</label>
-    <div style="margin-top:10px;font-size:.86rem;color:#c7d2e5">Visible Pages</div>
+    <div style="margin-top:10px;font-size:.86rem;color:#c7d2e5">Daytime Visible Pages</div>
     <div class="row">
       <label class="chk"><input type="checkbox" id="pgTime"> Time</label>
       <label class="chk"><input type="checkbox" id="pgDate"> Date</label>
       <label class="chk"><input type="checkbox" id="pgWx"> Outdoor Weather</label>
       <label class="chk"><input type="checkbox" id="pgIn"> Indoor Temp/RH</label>
+      <label class="chk"><input type="checkbox" id="pgBday"> Birthday Countdown</label>
     </div>
-    <label class="chk"><input type="checkbox" id="nightEn"> Enable nighttime dimming schedule</label>
+    <label class="chk"><input type="checkbox" id="nightEn"> Enable Nighttime Mode (dimming &amp; night-only pages)</label>
     <div class="row">
       <div><label for="nightStart">Night Start</label><input type="time" id="nightStart"></div>
       <div><label for="nightEnd">Night End</label><input type="time" id="nightEnd"></div>
       <div><label for="nightBr">Night Brightness</label><input type="number" id="nightBr" min="4" max="60"></div>
     </div>
+    <div style="margin-top:10px;font-size:.86rem;color:#c7d2e5">Nighttime Visible Pages (during Night Mode)</div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="nSheep"> Sheep Time (amber, no AM/PM)</label>
+      <label class="chk"><input type="checkbox" id="nTime"> Standard Time</label>
+      <label class="chk"><input type="checkbox" id="nWx"> Outdoor Weather</label>
+      <label class="chk"><input type="checkbox" id="nDate"> Date</label>
+      <label class="chk"><input type="checkbox" id="nIn"> Indoor Temp/RH</label>
+      <label class="chk"><input type="checkbox" id="nBday"> Birthday</label>
+    </div>
     <div class="actions">
       <button type="button" onclick="saveSettings()">Save Settings</button>
+      <button type="button" class="sec" onclick="previewNight()">Preview Night Mode (30s)</button>
     </div>
     <div id="cfgMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Birthday Countdown Easter Egg</h2>
+    <div class="hint">Displays a flickering 8&times;8 birthday cake and days remaining (and celebrates with &ldquo;HBD!&rdquo; on the big day!). Enable &ldquo;Birthday Countdown&rdquo; in Visible Pages above.</div>
+    <div class="row">
+      <div><label for="bdayMonth">Birthday Month (1-12)</label><input type="number" id="bdayMonth" min="0" max="12" placeholder="0 = off"></div>
+      <div><label for="bdayDay">Birthday Day (1-31)</label><input type="number" id="bdayDay" min="0" max="31" placeholder="0 = off"></div>
+    </div>
+    <div class="actions">
+      <button type="button" onclick="saveSettings()">Save Birthday</button>
+    </div>
   </div>
 
   <div class="card">
@@ -272,6 +296,7 @@ async function refreshStatus(populateForm){
     document.getElementById('stSync').textContent = d.lastSync;
     document.getElementById('stIndoor').textContent = d.indoor;
     document.getElementById('stOutdoor').textContent = d.outdoor;
+    document.getElementById('stBday').textContent = d.birthdayStatus || 'Not set';
     document.getElementById('stNet').textContent = d.wifiMode + ' (' + d.ip + ')';
     const eb = document.getElementById('wifiErrBanner');
     if (d.wifiError) { eb.style.display = 'block'; eb.textContent = 'Last Wi-Fi error: ' + d.wifiError; }
@@ -294,10 +319,19 @@ async function refreshStatus(populateForm){
       document.getElementById('pgDate').checked = !!d.showDatePage;
       document.getElementById('pgWx').checked = !!d.showWeatherPage;
       document.getElementById('pgIn').checked = !!d.showIndoorPage;
+      document.getElementById('pgBday').checked = !!d.showBirthdayPage;
       document.getElementById('nightEn').checked = !!d.nightModeEnabled;
       document.getElementById('nightStart').value = minToHHMM(d.nightStartMin);
       document.getElementById('nightEnd').value = minToHHMM(d.nightEndMin);
       document.getElementById('nightBr').value = d.nightBrightness;
+      document.getElementById('nSheep').checked = !!d.nightShowSheep;
+      document.getElementById('nTime').checked = !!d.nightShowTime;
+      document.getElementById('nWx').checked = !!d.nightShowWeather;
+      document.getElementById('nDate').checked = !!d.nightShowDate;
+      document.getElementById('nIn').checked = !!d.nightShowIndoor;
+      document.getElementById('nBday').checked = !!d.nightShowBirthday;
+      document.getElementById('bdayMonth').value = d.birthdayMonth || 0;
+      document.getElementById('bdayDay').value = d.birthdayDay || 0;
       document.getElementById('wxLabel').value = d.weatherLabel || '';
       document.getElementById('wxLat').value = d.weatherLat || 0;
       document.getElementById('wxLon').value = d.weatherLon || 0;
@@ -325,10 +359,19 @@ async function saveSettings(){
   p.set('showDatePage', document.getElementById('pgDate').checked ? '1' : '0');
   p.set('showWeatherPage', document.getElementById('pgWx').checked ? '1' : '0');
   p.set('showIndoorPage', document.getElementById('pgIn').checked ? '1' : '0');
+  p.set('showBirthdayPage', document.getElementById('pgBday').checked ? '1' : '0');
   p.set('nightModeEnabled', document.getElementById('nightEn').checked ? '1' : '0');
   p.set('nightStartMin', String(hhmmToMin(document.getElementById('nightStart').value)));
   p.set('nightEndMin', String(hhmmToMin(document.getElementById('nightEnd').value)));
   p.set('nightBrightness', document.getElementById('nightBr').value);
+  p.set('nightShowSheep', document.getElementById('nSheep').checked ? '1' : '0');
+  p.set('nightShowTime', document.getElementById('nTime').checked ? '1' : '0');
+  p.set('nightShowWeather', document.getElementById('nWx').checked ? '1' : '0');
+  p.set('nightShowDate', document.getElementById('nDate').checked ? '1' : '0');
+  p.set('nightShowIndoor', document.getElementById('nIn').checked ? '1' : '0');
+  p.set('nightShowBirthday', document.getElementById('nBday').checked ? '1' : '0');
+  p.set('birthdayMonth', document.getElementById('bdayMonth').value || '0');
+  p.set('birthdayDay', document.getElementById('bdayDay').value || '0');
   p.set('weatherLabel', document.getElementById('wxLabel').value.trim());
   p.set('weatherLat', document.getElementById('wxLat').value || '0');
   p.set('weatherLon', document.getElementById('wxLon').value || '0');
@@ -367,6 +410,11 @@ function pickCity(idx){
   document.getElementById('wxLabel').value = c.name + (c.admin1 ? ', ' + c.admin1 : '');
   document.getElementById('wxLat').value = Number(c.latitude).toFixed(4);
   document.getElementById('wxLon').value = Number(c.longitude).toFixed(4);
+}
+async function previewNight(){
+  const r = await fetch('/api/night/preview', {method:'POST'});
+  const t = await r.text();
+  showMsg('cfgMsg', r.ok, t);
 }
 async function refreshWeather(){
   showMsg('wxMsg', true, 'Fetching outdoor weather...');

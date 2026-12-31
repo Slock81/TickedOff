@@ -56,6 +56,7 @@ static constexpr Glyph FONT_5PX[] = {
     {'-', 3, {0b000, 0b000, 0b111, 0b000, 0b000}},
     {'/', 3, {0b001, 0b001, 0b010, 0b100, 0b100}},
     {'%', 3, {0b101, 0b001, 0b010, 0b100, 0b101}},
+    {'!', 1, {0b1, 0b1, 0b1, 0b0, 0b1}},
     {'^', 2, {0b11, 0b11, 0b00, 0b00, 0b00}}, // compact degree symbol
     {' ', 2, {0b00, 0b00, 0b00, 0b00, 0b00}},
 };
@@ -384,6 +385,225 @@ void PixelDisplay::renderIndoorPage(const IndoorReading& reading, const AppConfi
   int x0 = (tc001::MATRIX_WIDTH - (tw + gap + hw)) / 2;
   drawText(x0, 1, tBuf, CRGB(255, 180, 50));
   drawText(x0 + tw + gap, 1, hBuf, CRGB(80, 200, 255));
+  show();
+}
+
+void PixelDisplay::renderNightSheepPage(const struct tm& localTm,
+                                        bool timeValid,
+                                        const AppConfig& cfg,
+                                        bool colonOn,
+                                        uint32_t animTick) {
+  clear();
+
+  // Warm dim amber-red digits on left (x = 0..16, no AM/PM)
+  const CRGB nightAmber(255, 85, 10);
+  if (!timeValid) {
+    drawText(0, 1, "--:--", nightAmber);
+  } else {
+    int hour = localTm.tm_hour;
+    int displayHour = cfg.time24h ? hour : ((hour % 12) == 0 ? 12 : (hour % 12));
+    char hourBuf[8];
+    char minBuf[8];
+    snprintf(minBuf, sizeof(minBuf), "%02d", localTm.tm_min);
+    if (cfg.leadingZero) {
+      snprintf(hourBuf, sizeof(hourBuf), "%02d", displayHour);
+    } else {
+      snprintf(hourBuf, sizeof(hourBuf), "%d", displayHour);
+    }
+
+    int hw = measureText(hourBuf);
+    int cw = charWidth(':');
+    int mw = measureText(minBuf);
+    int timeW = hw + 1 + cw + 1 + mw;
+    int x0 = (17 - timeW) / 2;
+    if (x0 < 0) x0 = 0;
+
+    drawText(x0, 1, hourBuf, nightAmber);
+    if (colonOn) {
+      drawChar(x0 + hw + 1, 1, ':', nightAmber);
+    }
+    drawText(x0 + hw + 1 + cw + 1, 1, minBuf, nightAmber);
+  }
+
+  // Right playfield: x = 19..31 (13x8)
+  const CRGB grassCol(14, 48, 14);
+  for (int x = 19; x <= 31; ++x) {
+    setPixel(x, 7, grassCol);
+  }
+
+  // Relaxed 24-tick cycle (~3.8s per fence at 160 ms/tick)
+  uint32_t t = animTick % 24u;
+
+  // Scrolling brown wooden fence (ticks 0..13: x = 31 down to 18, clipped to 19..31)
+  if (t <= 13u) {
+    int fx = 31 - static_cast<int>(t);
+    const CRGB woodDark(125, 62, 18);
+    const CRGB woodLight(165, 92, 32);
+    if (fx >= 19 && fx <= 31) {
+      setPixel(fx, 4, woodLight);
+      setPixel(fx, 5, woodDark);
+      setPixel(fx, 6, woodDark);
+    }
+    if ((fx + 1) >= 19 && (fx + 1) <= 31) {
+      setPixel(fx + 1, 5, woodLight);
+    }
+  }
+
+  // Sheep anchored at sx = 22, jumps over fence during ticks 5..10
+  int yOff = 0;
+  if (t == 5u || t == 10u) yOff = -1;
+  else if (t == 6u || t == 9u) yOff = -2;
+  else if (t == 7u || t == 8u) yOff = -3;
+
+  int sx = 22;
+  int sy = 3 + yOff;
+  const CRGB wool(195, 188, 178);
+  const CRGB face(90, 72, 65);
+
+  // Top fluff
+  setPixel(sx + 1, sy, wool);
+  setPixel(sx + 2, sy, wool);
+  // Mid body + face
+  setPixel(sx + 0, sy + 1, wool);
+  setPixel(sx + 1, sy + 1, wool);
+  setPixel(sx + 2, sy + 1, wool);
+  setPixel(sx + 3, sy + 1, wool);
+  setPixel(sx + 4, sy + 1, face);
+  // Lower body + snout
+  setPixel(sx + 0, sy + 2, wool);
+  setPixel(sx + 1, sy + 2, wool);
+  setPixel(sx + 2, sy + 2, wool);
+  setPixel(sx + 3, sy + 2, wool);
+  setPixel(sx + 4, sy + 2, face);
+  // Legs (tucked mid-jump, alternating trot on ground)
+  if (yOff < 0 || (t & 1u) == 0u) {
+    setPixel(sx + 1, sy + 3, face);
+    setPixel(sx + 3, sy + 3, face);
+  } else {
+    setPixel(sx + 0, sy + 3, face);
+    setPixel(sx + 2, sy + 3, face);
+  }
+
+  show();
+}
+
+static int64_t civilToDays(int y, int m, int d) {
+  y -= (m <= 2) ? 1 : 0;
+  int era = (y >= 0 ? y : y - 399) / 400;
+  unsigned yoe = static_cast<unsigned>(y - era * 400);
+  unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return static_cast<int64_t>(era) * 146097 + static_cast<int64_t>(doe) - 719468;
+}
+
+static bool isLeapYear(int y) {
+  return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
+}
+
+int PixelDisplay::daysUntilBirthday(const struct tm& localTm, uint8_t bdayMonth, uint8_t bdayDay) {
+  if (bdayMonth < 1 || bdayMonth > 12 || bdayDay < 1 || bdayDay > 31) {
+    return -1;
+  }
+  int curY = localTm.tm_year + 1900;
+  int curM = localTm.tm_mon + 1;
+  int curD = localTm.tm_mday;
+
+  int64_t today = civilToDays(curY, curM, curD);
+
+  int targetY = curY;
+  int targetD = bdayDay;
+  if (bdayMonth == 2 && bdayDay == 29 && !isLeapYear(targetY)) {
+    targetD = 28;
+  }
+  int64_t target = civilToDays(targetY, bdayMonth, targetD);
+  if (target < today) {
+    targetY = curY + 1;
+    targetD = bdayDay;
+    if (bdayMonth == 2 && bdayDay == 29 && !isLeapYear(targetY)) {
+      targetD = 28;
+    }
+    target = civilToDays(targetY, bdayMonth, targetD);
+  }
+  return static_cast<int>(target - today);
+}
+
+void PixelDisplay::drawBirthdayCakeIcon(int x0, int y0, uint32_t animTick) {
+  // 8x8 Birthday Cake with flickering candle flame
+  // 'F'=flame, 'C'=candle, 'P'=pink frosting, 'S'=sprinkle, 'K'=golden cake, 'L'=plate
+  static const char* CAKE[8] = {
+      "...F....",
+      "...f....",
+      "...C....",
+      ".PSPSPP.",
+      ".PPPPPP.",
+      ".KKKKKK.",
+      ".KKKKKK.",
+      "LLLLLLLL",
+  };
+  bool flicker = (animTick & 1u) != 0u;
+  for (int r = 0; r < 8; ++r) {
+    for (int c = 0; c < 8; ++c) {
+      CRGB col = CRGB::Black;
+      switch (CAKE[r][c]) {
+        case 'F': col = flicker ? CRGB(255, 220, 40) : CRGB(255, 130, 0); break;
+        case 'f': col = flicker ? CRGB(255, 130, 0) : CRGB(255, 230, 60); break;
+        case 'C': col = CRGB(230, 235, 245); break;
+        case 'P': col = CRGB(255, 70, 150); break;
+        case 'S': col = CRGB(80, 230, 255); break;
+        case 'K': col = CRGB(230, 165, 65); break;
+        case 'L': col = CRGB(130, 140, 160); break;
+        default: continue;
+      }
+      setPixel(x0 + c, y0 + r, col);
+    }
+  }
+}
+
+void PixelDisplay::renderBirthdayPage(const struct tm& localTm,
+                                      bool timeValid,
+                                      const AppConfig& cfg,
+                                      uint32_t animTick) {
+  clear();
+  drawBirthdayCakeIcon(1, 0, animTick);
+
+  if (!timeValid) {
+    drawText(11, 1, "--D", CRGB(255, 120, 180));
+    show();
+    return;
+  }
+
+  int days = daysUntilBirthday(localTm, cfg.birthdayMonth, cfg.birthdayDay);
+  if (days < 0) {
+    drawText(11, 1, "SET", CRGB(255, 120, 180));
+    show();
+    return;
+  }
+
+  if (days == 0) {
+    // IT'S YOUR BIRTHDAY! Festive cycling colors + confetti
+    static const CRGB PARTY_COLS[4] = {
+        CRGB(255, 210, 40),
+        CRGB(255, 80, 180),
+        CRGB(80, 220, 255),
+        CRGB(120, 255, 120),
+    };
+    CRGB c = PARTY_COLS[animTick % 4u];
+    const char* msg = "HBD!";
+    int tw = measureText(msg);
+    int x0 = 10 + (22 - tw) / 2;
+    drawText(x0, 1, msg, c);
+    // Subtle twinkling confetti on row 7
+    setPixel(12 + static_cast<int>((animTick * 3u) % 18u), 7, PARTY_COLS[(animTick + 1u) % 4u]);
+    setPixel(11 + static_cast<int>((animTick * 7u) % 19u), 0, PARTY_COLS[(animTick + 2u) % 4u]);
+  } else {
+    char buf[12];
+    snprintf(buf, sizeof(buf), "%dD", days);
+    int tw = measureText(buf);
+    int x0 = 10 + (22 - tw) / 2;
+    if (x0 < 10) x0 = 10;
+    drawText(x0, 1, buf, CRGB(255, 190, 80));
+  }
+
   show();
 }
 

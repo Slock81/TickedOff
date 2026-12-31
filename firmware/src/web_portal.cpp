@@ -1,4 +1,5 @@
 #include "web_portal.h"
+#include "pixel_display.h"
 #include "web_ui.h"
 
 #include <Arduino.h>
@@ -113,12 +114,17 @@ void WebPortal::begin(AppConfig& cfg,
   server_.on("/api/scan", HTTP_GET, [this]() { handleWifiScan(); });
   server_.on("/api/config", HTTP_POST, [this]() { handleConfigPost(); });
   server_.on("/api/weather/refresh", HTTP_POST, [this]() { handleWeatherRefresh(); });
+  server_.on("/api/night/preview", HTTP_POST, [this]() { handleNightPreview(); });
   server_.on("/api/wifi", HTTP_POST, [this]() { handleWifiPost(); });
   server_.on("/api/ota", HTTP_POST, [this]() { handleOtaDone(); }, [this]() { handleOtaUpload(); });
   server_.onNotFound([this]() { handleNotFound(); });
 
   server_.begin();
   Serial.println("[WEB] LAN-only HTTP server started on port 80");
+}
+
+bool WebPortal::isNightPreviewActive() const {
+  return nightPreviewUntilMs_ != 0 && static_cast<long>(nightPreviewUntilMs_ - millis()) > 0;
 }
 
 void WebPortal::loop() {
@@ -187,6 +193,18 @@ void WebPortal::handleStatus() {
     }
   }
 
+  char bdayStr[40] = "Not set";
+  if (cfg_->birthdayMonth >= 1 && cfg_->birthdayMonth <= 12 &&
+      cfg_->birthdayDay >= 1 && cfg_->birthdayDay <= 31 &&
+      timeMgr_->getLocalTime(tmBuf)) {
+    int d = PixelDisplay::daysUntilBirthday(tmBuf, cfg_->birthdayMonth, cfg_->birthdayDay);
+    if (d == 0) {
+      snprintf(bdayStr, sizeof(bdayStr), "HAPPY BIRTHDAY!");
+    } else if (d > 0) {
+      snprintf(bdayStr, sizeof(bdayStr), "%d day%s away", d, d == 1 ? "" : "s");
+    }
+  }
+
   const char* wifiMode = wifiMgr_->isStaConnected() ? "Wi-Fi" : (wifiMgr_->isApActive() ? "Setup AP" : "Connecting");
 
   String json = "{";
@@ -196,6 +214,7 @@ void WebPortal::handleStatus() {
   json += "\"lastSync\":\"" + jsonEscape(lastSyncStr) + "\",";
   json += "\"indoor\":\"" + jsonEscape(indoorStr) + "\",";
   json += "\"outdoor\":\"" + jsonEscape(outdoorStr) + "\",";
+  json += "\"birthdayStatus\":\"" + jsonEscape(bdayStr) + "\",";
   json += "\"wifiMode\":\"" + String(wifiMode) + "\",";
   json += "\"ip\":\"" + jsonEscape(wifiMgr_->ipString()) + "\",";
   json += "\"rssi\":" + String(wifiMgr_->rssi()) + ",";
@@ -216,10 +235,20 @@ void WebPortal::handleStatus() {
   json += "\"showDatePage\":" + String(cfg_->showDatePage ? "true" : "false") + ",";
   json += "\"showWeatherPage\":" + String(cfg_->showWeatherPage ? "true" : "false") + ",";
   json += "\"showIndoorPage\":" + String(cfg_->showIndoorPage ? "true" : "false") + ",";
+  json += "\"showBirthdayPage\":" + String(cfg_->showBirthdayPage ? "true" : "false") + ",";
   json += "\"nightModeEnabled\":" + String(cfg_->nightModeEnabled ? "true" : "false") + ",";
   json += "\"nightStartMin\":" + String(cfg_->nightStartMin) + ",";
   json += "\"nightEndMin\":" + String(cfg_->nightEndMin) + ",";
   json += "\"nightBrightness\":" + String(cfg_->nightBrightness) + ",";
+  json += "\"nightShowSheep\":" + String(cfg_->nightShowSheep ? "true" : "false") + ",";
+  json += "\"nightShowTime\":" + String(cfg_->nightShowTime ? "true" : "false") + ",";
+  json += "\"nightShowWeather\":" + String(cfg_->nightShowWeather ? "true" : "false") + ",";
+  json += "\"nightShowDate\":" + String(cfg_->nightShowDate ? "true" : "false") + ",";
+  json += "\"nightShowIndoor\":" + String(cfg_->nightShowIndoor ? "true" : "false") + ",";
+  json += "\"nightShowBirthday\":" + String(cfg_->nightShowBirthday ? "true" : "false") + ",";
+  json += "\"birthdayMonth\":" + String(cfg_->birthdayMonth) + ",";
+  json += "\"birthdayDay\":" + String(cfg_->birthdayDay) + ",";
+  json += "\"nightPreviewActive\":" + String(isNightPreviewActive() ? "true" : "false") + ",";
   json += "\"weatherLabel\":\"" + jsonEscape(cfg_->weatherLabel) + "\",";
   json += "\"weatherLat\":" + String(cfg_->weatherLat, 4) + ",";
   json += "\"weatherLon\":" + String(cfg_->weatherLon, 4) + ",";
@@ -293,6 +322,23 @@ void WebPortal::handleConfigPost() {
   if (server_.hasArg("showDatePage")) cfg_->showDatePage = (server_.arg("showDatePage") == "1");
   if (server_.hasArg("showWeatherPage")) cfg_->showWeatherPage = (server_.arg("showWeatherPage") == "1");
   if (server_.hasArg("showIndoorPage")) cfg_->showIndoorPage = (server_.arg("showIndoorPage") == "1");
+  if (server_.hasArg("showBirthdayPage")) cfg_->showBirthdayPage = (server_.arg("showBirthdayPage") == "1");
+
+  if (server_.hasArg("nightShowSheep")) cfg_->nightShowSheep = (server_.arg("nightShowSheep") == "1");
+  if (server_.hasArg("nightShowTime")) cfg_->nightShowTime = (server_.arg("nightShowTime") == "1");
+  if (server_.hasArg("nightShowWeather")) cfg_->nightShowWeather = (server_.arg("nightShowWeather") == "1");
+  if (server_.hasArg("nightShowDate")) cfg_->nightShowDate = (server_.arg("nightShowDate") == "1");
+  if (server_.hasArg("nightShowIndoor")) cfg_->nightShowIndoor = (server_.arg("nightShowIndoor") == "1");
+  if (server_.hasArg("nightShowBirthday")) cfg_->nightShowBirthday = (server_.arg("nightShowBirthday") == "1");
+
+  if (server_.hasArg("birthdayMonth")) {
+    int m = server_.arg("birthdayMonth").toInt();
+    if (m >= 0 && m <= 12) cfg_->birthdayMonth = static_cast<uint8_t>(m);
+  }
+  if (server_.hasArg("birthdayDay")) {
+    int d = server_.arg("birthdayDay").toInt();
+    if (d >= 0 && d <= 31) cfg_->birthdayDay = static_cast<uint8_t>(d);
+  }
 
   bool weatherChanged = false;
   if (server_.hasArg("weatherLabel")) {
@@ -358,6 +404,13 @@ void WebPortal::handleWeatherRefresh() {
   } else {
     server_.send(502, "text/plain", "Weather refresh failed: " + weather_->reading().lastError);
   }
+}
+
+void WebPortal::handleNightPreview() {
+  if (!enforceLanSecurity(true)) return;
+  nightPreviewUntilMs_ = millis() + 30000UL;
+  Serial.println("[WEB] Night mode preview started for 30s");
+  server_.send(200, "text/plain", "Previewing Night Mode (Sheep Time + night pages) for 30 seconds!");
 }
 
 void WebPortal::handleWifiPost() {

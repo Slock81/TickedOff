@@ -1,5 +1,6 @@
-# Factory flash backups (must never be committed)
+# Factory flash backups & local firmware release archives (must never be committed)
 backups/
+releases/
 
 # Local Python virtual environment
 .venv/

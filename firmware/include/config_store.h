@@ -23,17 +23,30 @@ struct AppConfig {
   bool autoBrightness = true; // use LDR on GPIO 35
   uint16_t pageDurationSec = 8;
 
-  // Enabled display pages
+  // Enabled daytime display pages
   bool showTimePage = true;
   bool showDatePage = true;
   bool showWeatherPage = true;
   bool showIndoorPage = true;
+  bool showBirthdayPage = false;
 
   // Night schedule (minutes from midnight in local time)
   bool nightModeEnabled = false;
   uint16_t nightStartMin = 22 * 60;
   uint16_t nightEndMin = 7 * 60;
   uint8_t nightBrightness = 8;
+
+  // Enabled nighttime display pages (used during Night Mode)
+  bool nightShowSheep = true;
+  bool nightShowTime = false;
+  bool nightShowWeather = false;
+  bool nightShowDate = false;
+  bool nightShowIndoor = false;
+  bool nightShowBirthday = false;
+
+  // Birthday countdown (month 1..12, day 1..31; 0 = unconfigured)
+  uint8_t birthdayMonth = 0;
+  uint8_t birthdayDay = 0;
 
   // Wi-Fi & Weather (used in 5B / 5C)
   String wifiSsid = "";

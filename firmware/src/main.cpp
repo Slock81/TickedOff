@@ -14,11 +14,13 @@
 using namespace tickedoff;
 
 enum class Page : uint8_t {
-  TIME = 0,
-  DATE = 1,
-  WEATHER = 2,
-  INDOOR = 3,
-  COUNT = 4,
+  NIGHT_SHEEP = 0,
+  TIME = 1,
+  DATE = 2,
+  WEATHER = 3,
+  INDOOR = 4,
+  BIRTHDAY = 5,
+  COUNT = 6,
 };
 
 struct Button {
@@ -69,10 +71,50 @@ static unsigned long lastPageSwitchMs = 0;
 static unsigned long lastSensorMs = 0;
 static unsigned long lastRenderMs = 0;
 static unsigned long lastBrightMs = 0;
+static uint32_t animTick = 0;
 static float smoothedLdr = 2500.0f;
 
-static bool isPageEnabled(Page p) {
+static bool isBirthdayConfigured() {
+  return appCfg.birthdayMonth >= 1 && appCfg.birthdayMonth <= 12 &&
+         appCfg.birthdayDay >= 1 && appCfg.birthdayDay <= 31;
+}
+
+static bool isInNightMode(const struct tm* localTm) {
+  if (webPortal.isNightPreviewActive()) {
+    return true;
+  }
+  if (!appCfg.nightModeEnabled || localTm == nullptr) {
+    return false;
+  }
+  uint16_t curMin = static_cast<uint16_t>(localTm->tm_hour * 60 + localTm->tm_min);
+  if (appCfg.nightStartMin < appCfg.nightEndMin) {
+    return (curMin >= appCfg.nightStartMin && curMin < appCfg.nightEndMin);
+  }
+  return (curMin >= appCfg.nightStartMin || curMin < appCfg.nightEndMin);
+}
+
+static bool isPageEnabled(Page p, bool nightMode) {
+  if (nightMode) {
+    switch (p) {
+      case Page::NIGHT_SHEEP:
+        return appCfg.nightShowSheep;
+      case Page::TIME:
+        return appCfg.nightShowTime;
+      case Page::DATE:
+        return appCfg.nightShowDate;
+      case Page::WEATHER:
+        return appCfg.nightShowWeather && weatherClient.isConfigured(appCfg);
+      case Page::INDOOR:
+        return appCfg.nightShowIndoor;
+      case Page::BIRTHDAY:
+        return appCfg.nightShowBirthday && isBirthdayConfigured();
+      default:
+        return false;
+    }
+  }
   switch (p) {
+    case Page::NIGHT_SHEEP:
+      return false; // Night-only card
     case Page::TIME:
       return appCfg.showTimePage;
     case Page::DATE:
@@ -81,36 +123,29 @@ static bool isPageEnabled(Page p) {
       return appCfg.showWeatherPage && weatherClient.isConfigured(appCfg);
     case Page::INDOOR:
       return appCfg.showIndoorPage;
+    case Page::BIRTHDAY:
+      return appCfg.showBirthdayPage && isBirthdayConfigured();
     default:
       return false;
   }
 }
 
-static Page stepPage(Page from, int delta) {
+static Page stepPage(Page from, int delta, bool nightMode) {
   uint8_t count = static_cast<uint8_t>(Page::COUNT);
   uint8_t cur = static_cast<uint8_t>(from);
   for (uint8_t i = 0; i < count; ++i) {
     cur = static_cast<uint8_t>((cur + count + delta) % count);
     Page candidate = static_cast<Page>(cur);
-    if (isPageEnabled(candidate)) {
+    if (isPageEnabled(candidate, nightMode)) {
       return candidate;
     }
   }
-  return Page::TIME; // Fallback if all disabled
+  return nightMode ? Page::NIGHT_SHEEP : Page::TIME;
 }
 
-static uint8_t computeBrightness(const struct tm* localTm) {
-  if (appCfg.nightModeEnabled && localTm != nullptr) {
-    uint16_t curMin = static_cast<uint16_t>(localTm->tm_hour * 60 + localTm->tm_min);
-    bool inNight = false;
-    if (appCfg.nightStartMin < appCfg.nightEndMin) {
-      inNight = (curMin >= appCfg.nightStartMin && curMin < appCfg.nightEndMin);
-    } else {
-      inNight = (curMin >= appCfg.nightStartMin || curMin < appCfg.nightEndMin);
-    }
-    if (inNight) {
-      return appCfg.nightBrightness;
-    }
+static uint8_t computeBrightness(bool nightMode) {
+  if (nightMode) {
+    return appCfg.nightBrightness;
   }
   if (!appCfg.autoBrightness) {
     return appCfg.brightness;
@@ -130,7 +165,7 @@ void setup() {
 
   Serial.begin(115200);
   delay(500);
-  Serial.println("\n=== TickedOff Firmware (Milestone 5C) ===");
+  Serial.println("\n=== TickedOff Firmware (Milestone 6) ===");
 
   analogReadResolution(12);
   analogSetAttenuation(ADC_11db);
@@ -150,15 +185,14 @@ void setup() {
   wifiMgr.begin(appCfg, timeMgr);
   webPortal.begin(appCfg, configStore, timeMgr, wifiMgr, weatherClient, indoorReading);
 
-  Serial.printf("[CFG] tz=%s (%s) | 24h=%d | lead0=%d | unit=%s | wx=%s(%.4f,%.4f)\n",
+  Serial.printf("[CFG] tz=%s (%s) | 24h=%d | unit=%s | night=%d | bday=%02u/%02u\n",
                 appCfg.tzIana.c_str(),
                 appCfg.tzPosix.c_str(),
                 appCfg.time24h ? 1 : 0,
-                appCfg.leadingZero ? 1 : 0,
                 appCfg.tempFahrenheit ? "F" : "C",
-                appCfg.weatherLabel.c_str(),
-                appCfg.weatherLat,
-                appCfg.weatherLon);
+                appCfg.nightModeEnabled ? 1 : 0,
+                appCfg.birthdayMonth,
+                appCfg.birthdayDay);
 
   unsigned long now = millis();
   lastPageSwitchMs = now;
@@ -172,19 +206,23 @@ void loop() {
   webPortal.loop();
   weatherClient.loop(appCfg, wifiMgr.isStaConnected());
 
-  // Button navigation across enabled pages
+  struct tm localTm;
+  bool timeValid = timeMgr.getLocalTime(localTm);
+  bool nightMode = isInNightMode(timeValid ? &localTm : nullptr);
+
+  // Button navigation across currently enabled pages
   if (btnLeft.pollPressed(now)) {
-    currentPage = stepPage(currentPage, -1);
+    currentPage = stepPage(currentPage, -1, nightMode);
     lastPageSwitchMs = now;
     lastRenderMs = 0;
   }
   if (btnRight.pollPressed(now)) {
-    currentPage = stepPage(currentPage, +1);
+    currentPage = stepPage(currentPage, +1, nightMode);
     lastPageSwitchMs = now;
     lastRenderMs = 0;
   }
   if (btnMiddle.pollPressed(now)) {
-    if (currentPage == Page::TIME) {
+    if (currentPage == Page::TIME || currentPage == Page::NIGHT_SHEEP) {
       appCfg.time24h = !appCfg.time24h;
       configStore.save(appCfg);
     } else if (currentPage == Page::INDOOR || currentPage == Page::WEATHER) {
@@ -198,17 +236,21 @@ void loop() {
     lastRenderMs = 0;
   }
 
-  // Ensure current page is still enabled after config changes
-  if (!isPageEnabled(currentPage)) {
-    currentPage = stepPage(currentPage, +1);
+  // Switch immediately if day/night transition or config change disabled current page
+  if (!isPageEnabled(currentPage, nightMode)) {
+    currentPage = stepPage(currentPage, +1, nightMode);
+    lastPageSwitchMs = now;
     lastRenderMs = 0;
   }
 
   // Auto page rotation
   if (appCfg.pageDurationSec > 0 && (now - lastPageSwitchMs) >= (appCfg.pageDurationSec * 1000UL)) {
-    currentPage = stepPage(currentPage, +1);
+    Page next = stepPage(currentPage, +1, nightMode);
+    if (next != currentPage) {
+      currentPage = next;
+      lastRenderMs = 0;
+    }
     lastPageSwitchMs = now;
-    lastRenderMs = 0;
   }
 
   // Refresh indoor SHT3x every 10 seconds
@@ -218,18 +260,23 @@ void loop() {
   }
 
   // Refresh brightness every 500 ms
-  struct tm localTm;
-  bool timeValid = timeMgr.getLocalTime(localTm);
   if ((now - lastBrightMs) >= 500UL) {
     lastBrightMs = now;
-    display.setBrightness(computeBrightness(timeValid ? &localTm : nullptr));
+    display.setBrightness(computeBrightness(nightMode));
   }
 
-  // Render at 2 Hz
-  if ((now - lastRenderMs) >= 500UL) {
+  // Smooth animation cadence (160ms) for Sheep & Birthday pages, 500ms for static pages
+  unsigned long renderInterval =
+      (currentPage == Page::NIGHT_SHEEP || currentPage == Page::BIRTHDAY) ? 160UL : 500UL;
+
+  if ((now - lastRenderMs) >= renderInterval) {
     lastRenderMs = now;
+    ++animTick;
     bool colonOn = ((now / 500UL) % 2UL) == 0UL;
     switch (currentPage) {
+      case Page::NIGHT_SHEEP:
+        display.renderNightSheepPage(localTm, timeValid, appCfg, colonOn, animTick);
+        break;
       case Page::TIME:
         display.renderTimePage(localTm, timeValid, appCfg, colonOn);
         break;
@@ -241,6 +288,9 @@ void loop() {
         break;
       case Page::INDOOR:
         display.renderIndoorPage(indoorReading, appCfg);
+        break;
+      case Page::BIRTHDAY:
+        display.renderBirthdayPage(localTm, timeValid, appCfg, animTick);
         break;
       default:
         break;

@@ -19,6 +19,7 @@ public:
              WeatherClient& weather,
              const IndoorReading& indoor);
   void loop();
+  bool isNightPreviewActive() const;
 
 private:
   WebServer server_{80};
@@ -32,6 +33,7 @@ private:
   bool otaError_ = false;
   bool pendingReboot_ = false;
   unsigned long rebootAtMs_ = 0;
+  unsigned long nightPreviewUntilMs_ = 0;
 
   // Security guards (LAN-only, same-subnet, DNS-rebinding & CSRF checks)
   bool enforceLanSecurity(bool isPost);
@@ -43,6 +45,7 @@ private:
   void handleWifiScan();
   void handleConfigPost();
   void handleWeatherRefresh();
+  void handleNightPreview();
   void handleWifiPost();
   void handleOtaUpload();
   void handleOtaDone();
