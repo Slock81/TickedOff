@@ -66,6 +66,7 @@ static Button btnMiddle{tc001::PIN_BTN_MIDDLE};
 static Button btnRight{tc001::PIN_BTN_RIGHT};
 
 static Page currentPage = Page::TIME;
+static Page lastOtherPage = Page::BIRTHDAY; // So first Other page starts at DATE
 static IndoorReading indoorReading;
 static unsigned long lastPageSwitchMs = 0;
 static unsigned long lastSensorMs = 0;
@@ -128,6 +129,53 @@ static bool isPageEnabled(Page p, bool nightMode) {
     default:
       return false;
   }
+}
+
+static bool isTimePage(Page p) {
+  return p == Page::TIME || p == Page::NIGHT_SHEEP;
+}
+
+static bool getPrimaryTimePage(bool nightMode, Page& outPage) {
+  if (nightMode) {
+    if (isPageEnabled(Page::NIGHT_SHEEP, true)) {
+      outPage = Page::NIGHT_SHEEP;
+      return true;
+    }
+    if (isPageEnabled(Page::TIME, true)) {
+      outPage = Page::TIME;
+      return true;
+    }
+    return false;
+  }
+  if (isPageEnabled(Page::TIME, false)) {
+    outPage = Page::TIME;
+    return true;
+  }
+  return false;
+}
+
+static bool nextEnabledOtherPage(Page fromOther, bool nightMode, Page& outPage) {
+  static constexpr Page OTHER_PAGES[4] = {
+      Page::DATE,
+      Page::WEATHER,
+      Page::INDOOR,
+      Page::BIRTHDAY,
+  };
+  int startIdx = 0;
+  for (int i = 0; i < 4; ++i) {
+    if (OTHER_PAGES[i] == fromOther) {
+      startIdx = (i + 1) % 4;
+      break;
+    }
+  }
+  for (int i = 0; i < 4; ++i) {
+    Page cand = OTHER_PAGES[(startIdx + i) % 4];
+    if (isPageEnabled(cand, nightMode)) {
+      outPage = cand;
+      return true;
+    }
+  }
+  return false;
 }
 
 static Page stepPage(Page from, int delta, bool nightMode) {
@@ -243,9 +291,30 @@ void loop() {
     lastRenderMs = 0;
   }
 
-  // Auto page rotation
-  if (appCfg.pageDurationSec > 0 && (now - lastPageSwitchMs) >= (appCfg.pageDurationSec * 1000UL)) {
-    Page next = stepPage(currentPage, +1, nightMode);
+  // Auto page rotation: interleaved TIME (timePageDurationSec) <-> Other (pageDurationSec)
+  uint16_t activeDurSec = isTimePage(currentPage) ? appCfg.timePageDurationSec : appCfg.pageDurationSec;
+  if (activeDurSec > 0 && (now - lastPageSwitchMs) >= (activeDurSec * 1000UL)) {
+    Page next = currentPage;
+    if (isTimePage(currentPage)) {
+      // After TIME, advance to the next enabled Other page (if any)
+      Page nextOther;
+      if (nextEnabledOtherPage(lastOtherPage, nightMode, nextOther)) {
+        lastOtherPage = nextOther;
+        next = nextOther;
+      }
+    } else {
+      // After an Other page, return to primary TIME page (or next Other if no Time enabled)
+      Page primaryTime;
+      if (getPrimaryTimePage(nightMode, primaryTime)) {
+        next = primaryTime;
+      } else {
+        Page nextOther;
+        if (nextEnabledOtherPage(currentPage, nightMode, nextOther)) {
+          lastOtherPage = nextOther;
+          next = nextOther;
+        }
+      }
+    }
     if (next != currentPage) {
       currentPage = next;
       lastRenderMs = 0;
@@ -265,9 +334,9 @@ void loop() {
     display.setBrightness(computeBrightness(nightMode));
   }
 
-  // Smooth animation cadence (160ms) for Sheep & Birthday pages, 500ms for static pages
+  // Smooth animation cadence (170ms) for Sheep & Birthday pages, 500ms for static pages
   unsigned long renderInterval =
-      (currentPage == Page::NIGHT_SHEEP || currentPage == Page::BIRTHDAY) ? 160UL : 500UL;
+      (currentPage == Page::NIGHT_SHEEP || currentPage == Page::BIRTHDAY) ? 170UL : 500UL;
 
   if ((now - lastRenderMs) >= renderInterval) {
     lastRenderMs = now;

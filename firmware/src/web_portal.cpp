@@ -230,6 +230,7 @@ void WebPortal::handleStatus() {
   json += "\"tempOffsetC\":" + String(cfg_->tempOffsetC, 1) + ",";
   json += "\"brightness\":" + String(cfg_->brightness) + ",";
   json += "\"autoBrightness\":" + String(cfg_->autoBrightness ? "true" : "false") + ",";
+  json += "\"timePageDurationSec\":" + String(cfg_->timePageDurationSec) + ",";
   json += "\"pageDurationSec\":" + String(cfg_->pageDurationSec) + ",";
   json += "\"showTimePage\":" + String(cfg_->showTimePage ? "true" : "false") + ",";
   json += "\"showDatePage\":" + String(cfg_->showDatePage ? "true" : "false") + ",";
@@ -307,11 +308,17 @@ void WebPortal::handleConfigPost() {
   }
   if (server_.hasArg("brightness")) {
     int br = server_.arg("brightness").toInt();
-    if (br < 5) br = 5;
+    if (br < 1) br = 1;
     if (br > 120) br = 120;
     cfg_->brightness = static_cast<uint8_t>(br);
   }
   if (server_.hasArg("autoBrightness")) cfg_->autoBrightness = (server_.arg("autoBrightness") == "1");
+  if (server_.hasArg("timePageDurationSec")) {
+    int ts = server_.arg("timePageDurationSec").toInt();
+    if (ts < 0) ts = 0;
+    if (ts > 300) ts = 300;
+    cfg_->timePageDurationSec = static_cast<uint16_t>(ts);
+  }
   if (server_.hasArg("pageDurationSec")) {
     int ps = server_.arg("pageDurationSec").toInt();
     if (ps < 0) ps = 0;
@@ -372,7 +379,7 @@ void WebPortal::handleConfigPost() {
   }
   if (server_.hasArg("nightBrightness")) {
     int nb = server_.arg("nightBrightness").toInt();
-    if (nb < 4) nb = 4;
+    if (nb < 1) nb = 1;
     if (nb > 60) nb = 60;
     cfg_->nightBrightness = static_cast<uint8_t>(nb);
   }

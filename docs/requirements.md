@@ -47,25 +47,28 @@ Replace the stock Ulanzi TC001 firmware with a clean, maintainable, local-first 
 
 ### 2.3 Display, Pages & Scheduling
 
-1. **Customizable Display Pages & Rotation**
-   - Enable/disable individual pages (Time, Date, Outdoor Weather, Indoor Temperature/Humidity, Battery/Status).
-   - Configurable page rotation interval and display order.
-2. **Brightness & Nighttime Scheduling**
-   - Manual brightness control and optional ambient-light (LDR) auto-brightness.
-   - Configurable nighttime dimming/sleep schedule (start/end time, night brightness level) evaluated in the user's configured local time zone.
-3. **Date Configuration**
-   - Configurable date format (e.g., `MM/DD`, `DD/MM`, optional weekday indicator bar and start-of-week Sunday/Monday).
+1. **Customizable Display Pages & Interleaved Two-Timer Rotation**
+   - Enable/disable individual pages (**Time**, **Date**, **Outdoor Weather**, **Indoor Temperature/Humidity**, and **Birthday Countdown**) independently for **Daytime** and **Nighttime**.
+   - Separate configurable durations for **Time** (default `30 s`) and **Other** cards (default `8 s`), rotating in an interleaved `TIME → Other 1 → TIME → Other 2 → …` pattern so the clock remains primary.
+2. **Brightness, Nighttime Scheduling & Night Sheep Mode**
+   - Manual brightness control (`1–120`) and optional ambient-light (LDR) auto-brightness.
+   - Configurable nighttime dimming/sleep schedule (start/end time, true ultra-dim night brightness floor `1–60`) evaluated in the user's configured local time zone, plus a 30-second **Preview Night Mode** trigger in the Web UI.
+   - Optional night-only **Counting-Sheep Time** card: warm amber-red `HH:MM` digits paired with a desaturated, bedroom-friendly stationary fence and left-to-right jumping sheep flock.
+3. **Date & Birthday Countdown**
+   - Configurable date format (`MM/DD` or `DD/MM`, optional weekday indicator bar and start-of-week Sunday/Monday).
+   - Optional **Birthday Countdown** card showing an animated 8×8 birthday cake and days remaining (with leap-year and rollover handling, and a rainbow `HBD!` celebration on the birthday).
 
-### 2.4 Local Web Configuration & Connectivity
+### 2.4 Local Web Configuration, Security & Connectivity
 
-1. **Independent Local Web Interface**
-   - Self-hosted, responsive local web UI served directly from the ESP32 (no external CDN dependencies required for basic operation).
-   - Accessible via local IP address and mDNS hostname (e.g., `tickedoff.local` or configurable hostname).
+1. **Independent Hardened LAN-Only Web Interface**
+   - Self-hosted, responsive local web UI served directly from the ESP32 (zero external CDN dependencies).
+   - Accessible via local IP address and mDNS hostname (`http://tickedoff.local/`).
+   - Enforces RFC 1918 + same-subnet client IP filtering, `Host` header DNS-rebinding protection, `Origin` CSRF validation on `POST` requests, and never returns saved Wi-Fi passwords in GET responses.
 2. **Wi-Fi Provisioning**
-   - SoftAP captive portal fallback on first boot or when saved Wi-Fi credentials fail.
+   - SoftAP captive portal fallback (`TickedOff-Setup`, `192.168.4.1`) with 2.4 GHz network scanning and password visibility toggle on first boot or when saved credentials fail; automatically shuts off once STA connects.
    - Wi-Fi credentials persisted in NVS; option to reconfigure or reset Wi-Fi cleanly.
 3. **Local OTA Updates**
-   - Support local web-based firmware upload (`.bin`) using dual-slot A/B OTA partitions (`app0`/`app1`).
+   - Support local web-based firmware upload (`.bin`) using dual-slot A/B OTA partitions (`app0`/`app1`), with automatic timestamped release archiving in `releases/`.
    - No mandatory cloud/manufacturer OTA server.
 
 ---

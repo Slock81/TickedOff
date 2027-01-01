@@ -25,6 +25,7 @@ bool ConfigStore::load(AppConfig& cfg) {
   cfg.sundayFirstDay = prefs.getBool("sun_first", cfg.sundayFirstDay);
   cfg.brightness = prefs.getUChar("bright", cfg.brightness);
   cfg.autoBrightness = prefs.getBool("auto_br", cfg.autoBrightness);
+  cfg.timePageDurationSec = prefs.getUShort("time_sec", cfg.timePageDurationSec);
   cfg.pageDurationSec = prefs.getUShort("page_sec", cfg.pageDurationSec);
 
   cfg.showTimePage = prefs.getBool("pg_time", cfg.showTimePage);
@@ -78,6 +79,7 @@ bool ConfigStore::save(const AppConfig& cfg) {
   prefs.putBool("sun_first", cfg.sundayFirstDay);
   prefs.putUChar("bright", cfg.brightness);
   prefs.putBool("auto_br", cfg.autoBrightness);
+  prefs.putUShort("time_sec", cfg.timePageDurationSec);
   prefs.putUShort("page_sec", cfg.pageDurationSec);
 
   prefs.putBool("pg_time", cfg.showTimePage);

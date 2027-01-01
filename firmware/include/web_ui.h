@@ -111,11 +111,15 @@ button.danger{background:#991b1b}
     </div>
     <div class="row">
       <div>
-        <label for="brightness">Manual Brightness (5-120)</label>
-        <input type="number" id="brightness" min="5" max="120">
+        <label for="brightness">Manual Brightness (1-120)</label>
+        <input type="number" id="brightness" min="1" max="120">
       </div>
       <div>
-        <label for="pageSec">Page Rotation (seconds, 0=manual)</label>
+        <label for="timeSec">Time Page Duration (sec, 0=manual)</label>
+        <input type="number" id="timeSec" min="0" max="300">
+      </div>
+      <div>
+        <label for="pageSec">Other Pages Duration (sec, 0=manual)</label>
         <input type="number" id="pageSec" min="0" max="120">
       </div>
     </div>
@@ -132,7 +136,7 @@ button.danger{background:#991b1b}
     <div class="row">
       <div><label for="nightStart">Night Start</label><input type="time" id="nightStart"></div>
       <div><label for="nightEnd">Night End</label><input type="time" id="nightEnd"></div>
-      <div><label for="nightBr">Night Brightness</label><input type="number" id="nightBr" min="4" max="60"></div>
+      <div><label for="nightBr">Night Brightness (1-60)</label><input type="number" id="nightBr" min="1" max="60"></div>
     </div>
     <div style="margin-top:10px;font-size:.86rem;color:#c7d2e5">Nighttime Visible Pages (during Night Mode)</div>
     <div class="row">
@@ -313,6 +317,7 @@ async function refreshStatus(populateForm){
       document.getElementById('tempF').value = d.tempFahrenheit ? '1' : '0';
       document.getElementById('tempOff').value = d.tempOffsetC;
       document.getElementById('brightness').value = d.brightness;
+      document.getElementById('timeSec').value = d.timePageDurationSec;
       document.getElementById('pageSec').value = d.pageDurationSec;
       document.getElementById('autoBr').checked = !!d.autoBrightness;
       document.getElementById('pgTime').checked = !!d.showTimePage;
@@ -353,6 +358,7 @@ async function saveSettings(){
   p.set('tempFahrenheit', document.getElementById('tempF').value);
   p.set('tempOffsetC', document.getElementById('tempOff').value);
   p.set('brightness', document.getElementById('brightness').value);
+  p.set('timePageDurationSec', document.getElementById('timeSec').value);
   p.set('pageDurationSec', document.getElementById('pageSec').value);
   p.set('autoBrightness', document.getElementById('autoBr').checked ? '1' : '0');
   p.set('showTimePage', document.getElementById('pgTime').checked ? '1' : '0');

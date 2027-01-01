@@ -2,6 +2,14 @@
 
 **Independent, local-first, MIT-licensed replacement firmware for the Ulanzi TC001 Smart Pixel Clock (`ESP32-D0WD`, 32×8 RGB LED matrix).**
 
+| Outdoor Weather (Clear Day) | Outdoor Weather (Clear Night) |
+| :---: | :---: |
+| ![TickedOff Clear Day Weather](docs/images/20261231_152635.jpg) | ![TickedOff Clear Night Weather](docs/images/20261231_170826.jpg) |
+
+| 12-Hour Clock & Weekday Bar | Birthday Countdown Easter Egg |
+| :---: | :---: |
+| ![TickedOff Time Display](docs/images/20261231_143146.jpg) | ![TickedOff Birthday Countdown](docs/images/20261231_155709.jpg) |
+
 ---
 
 ## Why We Built This
@@ -33,13 +41,14 @@ Instead of patching an unmaintainable 2021 binary or forking non-commercial firm
 - **Indoor SHT30 Sensor + Thermal Calibration:** Reads the onboard SHT30 (`I2C 0x44`) with CRC-8 verification and a user-configurable temperature offset (`°C`) to compensate for internal enclosure heat.
 
 ### Display, Controls & Scheduling
-- **Customizable Daytime & Nighttime Pages:** Toggle **Time**, **Date**, **Outdoor Weather**, **Indoor Temp/RH**, and **Birthday Countdown** independently for daytime vs. nighttime, and set the rotation interval (or `0` for manual-only).
-- **Nighttime Counting-Sheep Time Card:** During scheduled Night Mode hours (or via the **Preview Night Mode (30s)** button), switch to a warm dim amber-red clock (`HH:MM`, no redundant AM/PM) paired with a relaxed side-scrolling pixel sheep hopping over brown wooden fences.
+- **Interleaved Two-Timer Rotation:** Keeps the time front-and-center with separate durations for **Time** (default `30 s`) and **Other** cards (default `8 s`), automatically interleaving them as `TIME → Other 1 → TIME → Other 2 → …` (set to `0` for manual-only).
+- **Customizable Daytime & Nighttime Pages:** Toggle **Time**, **Date**, **Outdoor Weather**, **Indoor Temp/RH**, and **Birthday Countdown** independently for daytime vs. nighttime.
+- **Nighttime Counting-Sheep Time Card:** During scheduled Night Mode hours (or via the **Preview Night Mode (30s)** button), displays a warm dim amber-red clock (`HH:MM`, no redundant AM/PM) alongside a stationary wooden fence and a calm flock of muted-color sheep (warm cream, dusty beige, soft warm grey, muted brown, and moonlight ivory) hopping across left-to-right with a ~1.5-second breather between sheep.
 - **Birthday Countdown Easter Egg:** Enter your birthday month & day in the Web UI to show a flickering 8×8 birthday cake and days remaining (with automatic leap-year & year-rollover math)—and a festive rainbow `HBD!` celebration with confetti on the big day.
 - **Physical Buttons (facing clock):**
   - **Left (`GPIO 26`) / Right (`GPIO 14`):** Step manually between enabled pages.
   - **Middle (`GPIO 27`):** Quick-toggle `12h/24h` (on Time / Sheep Time), `MM/DD` vs `DD/MM` (on Date), or `°F/°C` (on Weather/Indoor) and save to NVS.
-- **Auto-Brightness & Night Schedule:** Smoothed LDR ambient-light dimming (`GPIO 35`) plus a local-time nighttime brightness and page schedule.
+- **Auto-Brightness & True Ultra-Dim Night Schedule:** Smoothed LDR ambient-light dimming (`GPIO 35`) plus a local-time nighttime schedule supporting a true brightness floor of `1` with desaturated night colors for dark bedrooms.
 
 ### Hardened LAN-Only Web UI & Local OTA
 - **Self-Contained Dark-Mode Web UI:** Served directly from the ESP32 at **`http://tickedoff.local`** (zero external CDNs).
@@ -53,18 +62,18 @@ Instead of patching an unmaintainable 2021 binary or forking non-commercial firm
 
 ---
 
-## Display Pages & 8×8 Weather Icons
+## Display Pages & Live Matrix Previews
 
-The TC001 matrix is **32 columns × 8 rows (256 RGB LEDs)**. Each page is designed to be immediately recognizable across a room:
+The TC001 matrix is **32 columns × 8 rows (256 RGB LEDs)**. Each card below is rendered directly from TickedOff's exact pixel bitmaps and color palettes:
 
-| Page | Example Layout (32×8) | Notes |
+| Page | 32×8 Matrix Preview | Notes |
 | --- | --- | --- |
-| **Time** | `12:34 AM` + weekday bar on row 7 | Fixed-width blinking colon, blue `AM` / warm amber `PM`, 7-day bar |
-| **Night Sheep Time** | `12:32` (amber) + `[Jumping Sheep]` | Night-only card: warm dim amber-red digits + relaxed fence-jumping sheep |
-| **Date** | `12/31` + weekday bar on row 7 | Configurable `MM/DD` or `DD/MM`, Sunday or Monday week start |
-| **Outdoor Weather** | `[8×8 Icon]` `38°F` | Color-tinted temperature (cool blue ≤ 0 °C, warm orange ≥ 28 °C) |
-| **Indoor Temp / RH** | `72°F 35%` | Onboard SHT30 with thermal offset calibration |
-| **Birthday Countdown** | `[8×8 Cake]` `278D` / `HBD!` | Flickering candle cake + days remaining (rainbow `HBD!` on birthday) |
+| **Time** | ![Time Preview](docs/images/preview_time.png) | Fixed-width blinking colon, blue `AM` / warm amber `PM`, 7-day bar |
+| **Night Sheep Time** | ![Night Sheep Preview](docs/images/preview_night_sheep.gif) | Night-only card: warm amber-red digits + stationary fence & muted-color sheep jumping left-to-right |
+| **Outdoor Weather** | ![Outdoor Weather Preview](docs/images/preview_weather.png) | 8×8 WMO weather icon + color-tinted temperature (cool blue ≤ 0 °C, warm orange ≥ 28 °C) |
+| **Indoor Temp / RH** | ![Indoor Sensor Preview](docs/images/preview_indoor.png) | Onboard SHT30 with configurable thermal offset calibration |
+| **Date** | ![Date Preview](docs/images/preview_date.png) | Configurable `MM/DD` or `DD/MM`, Sunday or Monday week start |
+| **Birthday Countdown** | ![Birthday Countdown Preview](docs/images/preview_birthday.gif) | Flickering candle cake + days remaining (switches to rainbow `HBD!` + confetti on your birthday) |
 
 ### Built-In 8×8 Pixel Weather Icons (WMO Weather Codes)
 

@@ -11,6 +11,7 @@ __pycache__/
 .pio/
 firmware/.pio/
 
-# OS / editor noise
+# OS / editor noise & large video files
 .DS_Store
 Thumbs.db
+*.mp4

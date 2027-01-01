@@ -19,9 +19,10 @@ struct AppConfig {
   bool dateMonthFirst = true; // true = MM/DD, false = DD/MM
   bool showWeekdayBar = true;
   bool sundayFirstDay = true;
-  uint8_t brightness = 32;    // manual brightness (5..120)
+  uint8_t brightness = 32;    // manual brightness (1..120)
   bool autoBrightness = true; // use LDR on GPIO 35
-  uint16_t pageDurationSec = 8;
+  uint16_t timePageDurationSec = 30; // TIME / Night Sheep duration
+  uint16_t pageDurationSec = 8;      // Other pages duration
 
   // Enabled daytime display pages
   bool showTimePage = true;

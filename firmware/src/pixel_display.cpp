@@ -77,7 +77,7 @@ void PixelDisplay::begin(uint8_t initialBrightness) {
 }
 
 void PixelDisplay::setBrightness(uint8_t brightness) {
-  if (brightness < 4) brightness = 4;
+  if (brightness < 1) brightness = 1;
   if (brightness > 120) brightness = 120; // Safe USB-C power cap
   FastLED.setBrightness(brightness);
 }
@@ -396,7 +396,7 @@ void PixelDisplay::renderNightSheepPage(const struct tm& localTm,
   clear();
 
   // Warm dim amber-red digits on left (x = 0..16, no AM/PM)
-  const CRGB nightAmber(255, 85, 10);
+  const CRGB nightAmber(185, 50, 6);
   if (!timeValid) {
     drawText(0, 1, "--:--", nightAmber);
   } else {
@@ -425,63 +425,77 @@ void PixelDisplay::renderNightSheepPage(const struct tm& localTm,
     drawText(x0 + hw + 1 + cw + 1, 1, minBuf, nightAmber);
   }
 
-  // Right playfield: x = 19..31 (13x8)
-  const CRGB grassCol(14, 48, 14);
+  // Right playfield: x = 19..31 (13x8), toned-down sleepy night palette
+  const CRGB grassCol(5, 18, 5);
   for (int x = 19; x <= 31; ++x) {
     setPixel(x, 7, grassCol);
   }
 
-  // Relaxed 24-tick cycle (~3.8s per fence at 160 ms/tick)
-  uint32_t t = animTick % 24u;
+  // Stationary brown wooden fence centered at x = 25..26 (y = 4..6)
+  const CRGB woodDark(55, 28, 10);
+  const CRGB woodLight(72, 38, 14);
+  setPixel(25, 4, woodLight);
+  setPixel(25, 5, woodDark);
+  setPixel(25, 6, woodDark);
+  setPixel(26, 5, woodLight);
 
-  // Scrolling brown wooden fence (ticks 0..13: x = 31 down to 18, clipped to 19..31)
-  if (t <= 13u) {
-    int fx = 31 - static_cast<int>(t);
-    const CRGB woodDark(125, 62, 18);
-    const CRGB woodLight(165, 92, 32);
-    if (fx >= 19 && fx <= 31) {
-      setPixel(fx, 4, woodLight);
-      setPixel(fx, 5, woodDark);
-      setPixel(fx, 6, woodDark);
+  // Relaxed 26-tick cycle (~4.4s per sheep at 170 ms/tick):
+  //   ticks 0..16: sheep runs left -> right across x=19..31, jumping over fence at x=25
+  //   ticks 17..25: ~1.5s calm breather before the next sheep enters
+  constexpr uint32_t CYCLE_TICKS = 26u;
+  uint32_t t = animTick % CYCLE_TICKS;
+  uint32_t sheepIdx = animTick / CYCLE_TICKS;
+
+  if (t <= 16u) {
+    // Muted, warm-desaturated flock wool palette (bedroom-friendly)
+    static const CRGB FLOCK_WOOL[5] = {
+        CRGB(78, 66, 54), // soft warm cream
+        CRGB(68, 54, 44), // dusty beige
+        CRGB(56, 52, 50), // soft warm grey
+        CRGB(76, 50, 32), // cozy muted brown sheep
+        CRGB(72, 66, 60), // dim moonlight ivory
+    };
+    const CRGB wool = FLOCK_WOOL[sheepIdx % 5u];
+    const CRGB face(34, 24, 20);
+
+    // Parabolic jump arc as sheep clears the stationary fence (ticks 6..11)
+    int yOff = 0;
+    if (t == 6u || t == 11u) yOff = -1;
+    else if (t == 7u || t == 10u) yOff = -2;
+    else if (t == 8u || t == 9u) yOff = -3;
+
+    int sx = 15 + static_cast<int>(t); // nose enters at x=19 on t=0, tail exits x=31 on t=16
+    int sy = 3 + yOff;
+
+    auto putClipped = [this](int px, int py, CRGB c) {
+      if (px >= 19 && px <= 31 && py >= 0 && py <= 6) {
+        setPixel(px, py, c);
+      }
+    };
+
+    // Top fluff
+    putClipped(sx + 1, sy, wool);
+    putClipped(sx + 2, sy, wool);
+    // Mid body + face (facing right)
+    putClipped(sx + 0, sy + 1, wool);
+    putClipped(sx + 1, sy + 1, wool);
+    putClipped(sx + 2, sy + 1, wool);
+    putClipped(sx + 3, sy + 1, wool);
+    putClipped(sx + 4, sy + 1, face);
+    // Lower body + snout
+    putClipped(sx + 0, sy + 2, wool);
+    putClipped(sx + 1, sy + 2, wool);
+    putClipped(sx + 2, sy + 2, wool);
+    putClipped(sx + 3, sy + 2, wool);
+    putClipped(sx + 4, sy + 2, face);
+    // Legs (tucked mid-jump, alternating trot on ground)
+    if (yOff < 0 || (t & 1u) == 0u) {
+      putClipped(sx + 1, sy + 3, face);
+      putClipped(sx + 3, sy + 3, face);
+    } else {
+      putClipped(sx + 0, sy + 3, face);
+      putClipped(sx + 2, sy + 3, face);
     }
-    if ((fx + 1) >= 19 && (fx + 1) <= 31) {
-      setPixel(fx + 1, 5, woodLight);
-    }
-  }
-
-  // Sheep anchored at sx = 22, jumps over fence during ticks 5..10
-  int yOff = 0;
-  if (t == 5u || t == 10u) yOff = -1;
-  else if (t == 6u || t == 9u) yOff = -2;
-  else if (t == 7u || t == 8u) yOff = -3;
-
-  int sx = 22;
-  int sy = 3 + yOff;
-  const CRGB wool(195, 188, 178);
-  const CRGB face(90, 72, 65);
-
-  // Top fluff
-  setPixel(sx + 1, sy, wool);
-  setPixel(sx + 2, sy, wool);
-  // Mid body + face
-  setPixel(sx + 0, sy + 1, wool);
-  setPixel(sx + 1, sy + 1, wool);
-  setPixel(sx + 2, sy + 1, wool);
-  setPixel(sx + 3, sy + 1, wool);
-  setPixel(sx + 4, sy + 1, face);
-  // Lower body + snout
-  setPixel(sx + 0, sy + 2, wool);
-  setPixel(sx + 1, sy + 2, wool);
-  setPixel(sx + 2, sy + 2, wool);
-  setPixel(sx + 3, sy + 2, wool);
-  setPixel(sx + 4, sy + 2, face);
-  // Legs (tucked mid-jump, alternating trot on ground)
-  if (yOff < 0 || (t & 1u) == 0u) {
-    setPixel(sx + 1, sy + 3, face);
-    setPixel(sx + 3, sy + 3, face);
-  } else {
-    setPixel(sx + 0, sy + 3, face);
-    setPixel(sx + 2, sy + 3, face);
   }
 
   show();
